@@ -157,7 +157,7 @@ def execute_plan_stream(plan: dict):
 
 
 # ── FastAPI 服务 ──────────────────────────────────
-STATIC_DIR = Path(__file__).parent / "static"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="AI Agent Web 界面")
 
 
