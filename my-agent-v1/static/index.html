@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Agent</title>
+<style>
+/* ── 全局重置 ────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  display: flex;
+  justify-content: center;
+}
+
+/* ── 主容器 ───────────────────────────────── */
+.container {
+  width: 100%;
+  max-width: 860px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  box-shadow: 0 0 40px rgba(0,0,0,0.08);
+}
+
+/* ── 顶栏 ─────────────────────────────────── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid #e5e5ea;
+  flex-shrink: 0;
+}
+.header h1 { font-size: 18px; font-weight: 600; }
+.header-actions { display: flex; gap: 8px; }
+.header-actions button {
+  background: none;
+  border: 1px solid #d1d1d6;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  color: #1d1d1f;
+  transition: background 0.15s;
+}
+.header-actions button:hover { background: #f0f0f5; }
+
+/* ── 消息区 ───────────────────────────────── */
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── 聊天气泡 ─────────────────────────────── */
+.bubble {
+  max-width: 78%;
+  padding: 12px 16px;
+  border-radius: 18px;
+  line-height: 1.6;
+  font-size: 15px;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.bubble.user {
+  align-self: flex-end;
+  background: #007aff;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.bubble.agent {
+  align-self: flex-start;
+  background: #f0f0f5;
+  color: #1d1d1f;
+  border-bottom-left-radius: 4px;
+}
+.bubble.system {
+  align-self: center;
+  background: #fff3cd;
+  color: #856404;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+/* ── 思考块 ───────────────────────────────── */
+.thinking-block {
+  align-self: flex-start;
+  width: 100%;
+  background: #fafafa;
+  border-left: 3px solid #007aff;
+  border-radius: 8px;
+  margin: 4px 0;
+  overflow: hidden;
+}
+
+.thinking-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #555;
+  user-select: none;
+  transition: background 0.15s;
+}
+.thinking-header:hover { background: #f0f0f5; }
+.thinking-header .arrow {
+  transition: transform 0.2s;
+  font-size: 10px;
+}
+.thinking-header .arrow.collapsed { transform: rotate(-90deg); }
+.thinking-header .step-label { font-weight: 600; color: #007aff; }
+
+.thinking-body {
+  padding: 4px 14px 14px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.thinking-body.collapsed { display: none; }
+
+/* 思考块内各条目 */
+.thought-item {
+  padding: 8px 10px;
+  background: #fff;
+  border-radius: 6px;
+  border: 1px solid #e5e5ea;
+  line-height: 1.5;
+}
+.thought-item .item-label {
+  font-weight: 600;
+  font-size: 12px;
+  color: #007aff;
+  margin-bottom: 4px;
+}
+.thought-item .item-content {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.thought-item .item-content.mono {
+  font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+  font-size: 12px;
+  background: #f8f8f8;
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+/* ── 计划卡片 ─────────────────────────────── */
+.plan-card {
+  align-self: center;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #e5e5ea;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  margin: 8px 0;
+}
+.plan-card .plan-goal {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.plan-card .plan-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.plan-card .plan-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.plan-card .step-num {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #007aff;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.plan-card .step-tool {
+  font-size: 12px;
+  color: #888;
+  margin-top: 2px;
+}
+.plan-card .plan-actions { display: flex; gap: 10px; }
+.plan-card .plan-actions button {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.plan-card .plan-actions button:hover { opacity: 0.85; }
+.plan-card .btn-confirm { background: #007aff; color: #fff; }
+.plan-card .btn-cancel { background: #f0f0f5; color: #555; }
+
+/* ── 底栏输入区 ───────────────────────────── */
+.input-area {
+  display: flex;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid #e5e5ea;
+  flex-shrink: 0;
+  background: #fff;
+}
+.input-area textarea {
+  flex: 1;
+  border: 1px solid #d1d1d6;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+  line-height: 1.5;
+  max-height: 120px;
+  transition: border-color 0.15s;
+}
+.input-area textarea:focus { border-color: #007aff; }
+.input-area button {
+  width: 60px;
+  border: none;
+  border-radius: 10px;
+  background: #007aff;
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+}
+.input-area button:hover { opacity: 0.85; }
+.input-area button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── 提示文字 ─────────────────────────────── */
+.disclaimer {
+  text-align: center;
+  padding: 8px 24px 12px;
+  font-size: 12px;
+  color: #aaa;
+  flex-shrink: 0;
+}
+
+/* ── 响应式 ────────────────────────────────── */
+@media (max-width: 600px) {
+  .container { max-width: 100%; }
+  .bubble { max-width: 90%; }
+  .messages { padding: 12px; }
+  .input-area { padding: 10px 12px; }
+  .header { padding: 12px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- 顶栏 -->
+  <div class="header">
+    <h1>🤖 AI Agent</h1>
+    <div class="header-actions">
+      <button onclick="clearMemory()">清除记忆</button>
+      <button onclick="showHelp()">帮助</button>
+    </div>
+  </div>
+
+  <!-- 消息区 -->
+  <div class="messages" id="messages"></div>
+
+  <!-- 底栏 -->
+  <div class="input-area">
+    <textarea id="input" rows="1" placeholder="输入消息（Enter 发送，Shift+Enter 换行）"
+              onkeydown="onInputKeydown(event)"></textarea>
+    <button id="sendBtn" onclick="sendMessage()">发送</button>
+  </div>
+  <div class="disclaimer">Agent 可能返回不准确信息，请注意甄别</div>
+</div>
+
+<script>
+// ── 状态 ──────────────────────────────────
+const STATE = {
+  IDLE: "idle",
+  PROCESSING: "processing",
+  AWAITING_REPLY: "awaiting_reply",
+  AWAITING_CONFIRM: "awaiting_confirm",
+};
+let state = STATE.IDLE;
+let currentPlan = null;        // 当前待确认的计划
+let pendingPlanCard = null;    // 当前计划卡片的 DOM
+let currentTurn = null;        // 当前助手回合的 "思考块" 容器
+let thinkingStep = 0;          // 当前步骤编号
+
+// ── WebSocket ─────────────────────────────
+let ws = null;
+let reconnectTimer = null;
+
+function connect() {
+  if (ws && ws.readyState === WebSocket.OPEN) return;
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+  ws.onopen = () => {
+    console.log("WebSocket 已连接");
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    addSystemMsg("已连接到 AI Agent");
+  };
+
+  ws.onmessage = (e) => {
+    const event = JSON.parse(e.data);
+    handleEvent(event);
+  };
+
+  ws.onclose = () => {
+    console.log("WebSocket 断开");
+    if (state !== STATE.IDLE) {
+      addSystemMsg("连接已断开");
+      enableInput();
+      state = STATE.IDLE;
+    }
+    scheduleReconnect();
+  };
+
+  ws.onerror = () => { ws.close(); };
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, 3000);
+}
+
+// ── 发送 ──────────────────────────────────
+function wsSend(data) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(data));
+  }
+}
+
+function sendMessage() {
+  const input = document.getElementById("input");
+  const text = input.value.trim();
+  if (!text || state !== STATE.IDLE) return;
+
+  if (text.startsWith("/plan ")) {
+    // 规划模式
+    const task = text.slice(6).trim();
+    if (!task) return;
+    addUserBubble(text);
+    input.value = "";
+    input.style.height = "auto";
+    state = STATE.PROCESSING;
+    setInputEnabled(false);
+    wsSend({ action: "plan", content: task });
+  } else if (text.startsWith("/clear")) {
+    wsSend({ action: "clear" });
+    input.value = "";
+  } else if (text.startsWith("/help")) {
+    showHelp();
+    input.value = "";
+  } else {
+    // 对话模式
+    addUserBubble(text);
+    input.value = "";
+    input.style.height = "auto";
+    startNewTurn();
+    state = STATE.PROCESSING;
+    setInputEnabled(false);
+    wsSend({ action: "chat", content: text });
+  }
+}
+
+// ── 输入框控制 ────────────────────────────
+function setInputEnabled(enabled) {
+  const input = document.getElementById("input");
+  const btn = document.getElementById("sendBtn");
+  input.disabled = !enabled;
+  btn.disabled = !enabled;
+  if (enabled) input.focus();
+}
+
+function enableInput() {
+  state = STATE.IDLE;
+  setInputEnabled(true);
+}
+
+function onInputKeydown(e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+  // 自动调整高度
+  setTimeout(() => {
+    e.target.style.height = "auto";
+    e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+  }, 0);
+}
+
+// ── 渲染函数 ──────────────────────────────
+function getMessagesContainer() {
+  return document.getElementById("messages");
+}
+
+function scrollToBottom() {
+  const m = getMessagesContainer();
+  m.scrollTop = m.scrollHeight;
+}
+
+function addUserBubble(text) {
+  const div = document.createElement("div");
+  div.className = "bubble user";
+  div.textContent = text;
+  getMessagesContainer().appendChild(div);
+  scrollToBottom();
+}
+
+function addAgentBubble(text) {
+  const div = document.createElement("div");
+  div.className = "bubble agent";
+  div.textContent = text;
+  getMessagesContainer().appendChild(div);
+  scrollToBottom();
+}
+
+function addSystemMsg(text) {
+  const div = document.createElement("div");
+  div.className = "bubble system";
+  div.textContent = text;
+  getMessagesContainer().appendChild(div);
+  scrollToBottom();
+}
+
+/** 开始一个新的助手回合 */
+function startNewTurn() {
+  currentTurn = document.createElement("div");
+  currentTurn.className = "assistant-turn";
+  getMessagesContainer().appendChild(currentTurn);
+  thinkingStep = 0;
+}
+
+/** 获取或创建当前回合的思考块容器 */
+function ensureThinkingBlock() {
+  if (!currentTurn) startNewTurn();
+  return currentTurn;
+}
+
+/** 添加思考块 */
+function addThinkingBlock(step, max) {
+  const turn = ensureThinkingBlock();
+
+  // 创建块
+  const block = document.createElement("div");
+  block.className = "thinking-block";
+  block.dataset.step = step;
+
+  // 标题栏（可点击折叠）
+  const header = document.createElement("div");
+  header.className = "thinking-header";
+  header.innerHTML = `<span class="arrow">▼</span><span class="step-label">步骤 ${step}/${max}</span>`;
+  header.onclick = () => {
+    const body = block.querySelector(".thinking-body");
+    const arrow = header.querySelector(".arrow");
+    body.classList.toggle("collapsed");
+    arrow.classList.toggle("collapsed");
+  };
+
+  // 内容体
+  const body = document.createElement("div");
+  body.className = "thinking-body";
+
+  block.appendChild(header);
+  block.appendChild(body);
+  turn.appendChild(block);
+  scrollToBottom();
+  return body;
+}
+
+/** 向当前思考块添加条目 */
+function addThoughtItem(block, label, content, mono) {
+  const item = document.createElement("div");
+  item.className = "thought-item";
+  item.innerHTML = `<div class="item-label">${label}</div><div class="item-content${mono ? ' mono' : ''}">${escapeHtml(content)}</div>`;
+  block.appendChild(item);
+  scrollToBottom();
+}
+
+function escapeHtml(text) {
+  const d = document.createElement("div");
+  d.textContent = text;
+  return d.innerHTML;
+}
+
+/** 渲染计划卡片 */
+function renderPlanCard(plan) {
+  const container = getMessagesContainer();
+  const card = document.createElement("div");
+  card.className = "plan-card";
+
+  let stepsHtml = "";
+  (plan.steps || []).forEach((s) => {
+    const toolHint = s.tool ? `（工具：${s.tool}）` : "（AI 处理）";
+    stepsHtml += `<div class="plan-step">
+      <div class="step-num">${s.step}</div>
+      <div>
+        <div>${escapeHtml(s.description)}</div>
+        <div class="step-tool">${toolHint}</div>
+      </div>
+    </div>`;
+  });
+
+  card.innerHTML = `
+    <div class="plan-goal">🎯 ${escapeHtml(plan.goal || "目标任务")}</div>
+    <ul class="plan-steps">${stepsHtml}</ul>
+    <div class="plan-actions">
+      <button class="btn-confirm" onclick="confirmPlan()">确认执行</button>
+      <button class="btn-cancel" onclick="cancelPlan()">取消</button>
+    </div>
+  `;
+
+  container.appendChild(card);
+  currentPlan = plan;
+  pendingPlanCard = card;
+  state = STATE.AWAITING_CONFIRM;
+  scrollToBottom();
+}
+
+function confirmPlan() {
+  if (!currentPlan || !pendingPlanCard) return;
+  state = STATE.PROCESSING;
+  setInputEnabled(false);
+
+  // 替换卡片为进度提示
+  pendingPlanCard.innerHTML = `<div style="text-align:center;padding:12px;color:#888;font-size:14px;">正在执行计划...</div>`;
+
+  wsSend({ action: "execute_plan", plan: currentPlan });
+  currentPlan = null;
+  pendingPlanCard = null;
+}
+
+function cancelPlan() {
+  if (pendingPlanCard) {
+    pendingPlanCard.remove();
+    pendingPlanCard = null;
+  }
+  currentPlan = null;
+  enableInput();
+}
+
+/** 渲染执行计划进度 */
+function updatePlanCard(event) {
+  if (!pendingPlanCard) {
+    const container = getMessagesContainer();
+    const card = document.createElement("div");
+    card.className = "plan-card";
+    container.appendChild(card);
+    pendingPlanCard = card;
+  }
+
+  if (event.type === "plan_start") {
+    pendingPlanCard.innerHTML = `<div style="font-size:14px;line-height:1.6;">
+      <div style="font-weight:600;margin-bottom:8px;">📋 ${escapeHtml(event.goal)}</div>
+      <div style="color:#888;">共 ${event.total_steps} 步，开始执行...</div>
+    </div>`;
+  } else if (event.type === "step_start") {
+    const tool = event.tool ? `[${event.tool}]` : "[AI]";
+    pendingPlanCard.innerHTML += `<div style="font-size:13px;padding:4px 0;border-top:1px solid #f0f0f0;margin-top:6px;">
+      <strong>步骤 ${event.step}/${event.max}</strong> ${escapeHtml(event.desc)} ${tool}
+    </div>`;
+  } else if (event.type === "tool_call") {
+    pendingPlanCard.innerHTML += `<div style="font-size:12px;color:#555;padding:2px 0 2px 16px;">
+      🔧 ${escapeHtml(event.tool)}(${escapeHtml(JSON.stringify(event.params))})
+    </div>`;
+  } else if (event.type === "tool_result") {
+    const preview = event.content.length > 100
+      ? event.content.slice(0, 100) + "..."
+      : event.content;
+    pendingPlanCard.innerHTML += `<div style="font-size:12px;color:#888;padding:2px 0 2px 16px;">
+      ✅ ${escapeHtml(preview)}
+    </div>`;
+  } else if (event.type === "ai_response") {
+    const preview = event.content.length > 100
+      ? event.content.slice(0, 100) + "..."
+      : event.content;
+    pendingPlanCard.innerHTML += `<div style="font-size:12px;color:#555;padding:2px 0 2px 16px;">
+      💬 ${escapeHtml(preview)}
+    </div>`;
+  } else if (event.type === "plan_summarizing") {
+    pendingPlanCard.innerHTML += `<div style="font-size:12px;color:#888;padding:6px 0;border-top:1px solid #f0f0f0;margin-top:6px;">
+      🔄 正在汇总结果...
+    </div>`;
+  }
+
+  scrollToBottom();
+}
+
+function clearMemory() {
+  const container = getMessagesContainer();
+  container.innerHTML = "";
+  currentTurn = null;
+  pendingPlanCard = null;
+  currentPlan = null;
+  state = STATE.IDLE;
+  setInputEnabled(true);
+  wsSend({ action: "clear" });
+}
+
+function showHelp() {
+  const helpText = `可用命令：
+/plan <任务>  → 规划模式：先生成计划，确认后执行
+/clear        → 清除对话记忆
+/help         → 显示此帮助
+
+功能说明：
+• 直接输入文字进入对话模式
+• Agent 会自动判断是否需要使用工具
+• 支持多轮对话（保留上下文记忆）
+• 工具：搜索、天气、计算、时间`;
+  addAgentBubble(helpText);
+}
+
+// ── 事件处理 ──────────────────────────────
+function handleEvent(event) {
+  switch (event.type) {
+    case "step_start":
+      // 开始新的思考步骤
+      thinkingStep = event.step;
+      addThinkingBlock(event.step, event.max);
+      break;
+
+    case "ai_thought":
+      {
+        // 向当前思考块添加 AI 原始响应
+        const blocks = document.querySelectorAll(".thinking-block");
+        const lastBlock = blocks[blocks.length - 1];
+        if (lastBlock) {
+          const body = lastBlock.querySelector(".thinking-body");
+          if (body) {
+            addThoughtItem(body, "🤔 AI 思考", event.content, true);
+          }
+        }
+      }
+      break;
+
+    case "tool_call":
+      {
+        const blocks = document.querySelectorAll(".thinking-block");
+        const lastBlock = blocks[blocks.length - 1];
+        if (lastBlock) {
+          const body = lastBlock.querySelector(".thinking-body");
+          if (body) {
+            const paramsStr = JSON.stringify(event.params, null, 2);
+            const content = `工具：${event.tool}\n参数：${paramsStr}`;
+            addThoughtItem(body, `🔧 调用工具`, content, true);
+            if (event.thought) {
+              addThoughtItem(body, "💡 理由", event.thought);
+            }
+          }
+        }
+      }
+      break;
+
+    case "tool_result":
+      {
+        const blocks = document.querySelectorAll(".thinking-block");
+        const lastBlock = blocks[blocks.length - 1];
+        if (lastBlock) {
+          const body = lastBlock.querySelector(".thinking-body");
+          if (body) {
+            const preview = event.content.length > 500
+              ? event.content.slice(0, 500) + "\n...（结果过长已截断）"
+              : event.content;
+            addThoughtItem(body, "✅ 工具结果", preview);
+          }
+        }
+      }
+      break;
+
+    case "final_answer":
+      // 最终回答，显示气泡
+      addAgentBubble(event.content);
+      currentTurn = null;
+      enableInput();
+      break;
+
+    case "ask_user":
+      // Agent 向用户提问
+      state = STATE.AWAITING_REPLY;
+      setInputEnabled(true);
+      const input = document.getElementById("input");
+      input.placeholder = event.question + "（输入回答后发送）";
+      input.focus();
+      // 发送按钮临时用于回答
+      break;
+
+    case "plan":
+      renderPlanCard(event.plan);
+      break;
+
+    case "plan_start":
+      // 开始执行计划
+      if (pendingPlanCard) {
+        pendingPlanCard.innerHTML = `<div style="padding:8px;color:#888;text-align:center;">📋 ${escapeHtml(event.goal)}（共 ${event.total_steps} 步）</div>`;
+      }
+      break;
+
+    case "plan_summary":
+      // 计划执行完成
+      if (pendingPlanCard) {
+        pendingPlanCard.remove();
+        pendingPlanCard = null;
+      }
+      addAgentBubble(event.content);
+      enableInput();
+      break;
+
+    case "cleared":
+      addSystemMsg("记忆已清除");
+      break;
+
+    case "error":
+      addSystemMsg("错误：" + event.message);
+      enableInput();
+      break;
+
+    case "plan_summarizing":
+      // 正在汇总，更新计划卡片状态
+      if (pendingPlanCard) {
+        const existing = pendingPlanCard.querySelector(".summarizing");
+        if (!existing) {
+          const div = document.createElement("div");
+          div.className = "summarizing";
+          div.style.cssText = "text-align:center;padding:12px;color:#888;font-size:14px;";
+          div.textContent = "🔃 正在汇总结果...";
+          pendingPlanCard.appendChild(div);
+        }
+      }
+      break;
+
+    default:
+      console.log("未知事件类型:", event.type, event);
+  }
+
+  // 如果是 await_reply 状态，需要特殊处理输入框
+  if (state === STATE.AWAITING_REPLY) {
+    const sendBtn = document.getElementById("sendBtn");
+    // 覆盖发送逻辑
+    sendBtn.onclick = () => {
+      const inp = document.getElementById("input");
+      const text = inp.value.trim();
+      if (!text) return;
+      wsSend({ action: "reply", content: text });
+      addUserBubble(text);
+      inp.value = "";
+      inp.placeholder = "输入消息（Enter 发送，Shift+Enter 换行）";
+      state = STATE.PROCESSING;
+      setInputEnabled(false);
+      sendBtn.onclick = sendMessage;
+    };
+  }
+}
+
+// ── 修正 ask_user 后的发送逻辑 ────────────
+// 在 ws.onmessage 中 handleEvent 之后，如果 event.type 是 ask_user，
+// 需要让回车键也发送回复
+const originalOnInputKeydown = onInputKeydown;
+onInputKeydown = function(e) {
+  if (state === STATE.AWAITING_REPLY && e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById("sendBtn").click();
+    return;
+  }
+  originalOnInputKeydown(e);
+};
+
+// ── 启动 ──────────────────────────────────
+connect();
+</script>
+</body>
+</html>
