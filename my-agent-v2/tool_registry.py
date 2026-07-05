@@ -1,5 +1,5 @@
 # tool_registry.py
-from tools.search import web_search
+from tools.search_ddgs import web_search
 from tools.weather import get_weather  # 沿用昨天的 mock
 from tools.datetime_tool import get_current_time
 from tools.calculator import calculate
